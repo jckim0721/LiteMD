@@ -5,7 +5,8 @@
 // 한글 조합은 커서 줄(원문)이나 줄 앞 표시 뒤의 글에서 일어나고, 표시 꾸밈은 그대로라 조합 중에 바뀌지 않는다.
 import { syntaxTree } from '@codemirror/language';
 import { Decoration, ViewPlugin, WidgetType, EditorView } from '@codemirror/view';
-import { safeUrl } from './render.js';
+import { StateField } from '@codemirror/state';
+import { safeUrl, renderMarkdown } from './render.js';
 import { codeLang, codeSegments } from './code.js';
 import { copyInto } from './codeblock.js';
 import { blockAt } from './logic.js';
@@ -270,6 +271,45 @@ const plugin = ViewPlugin.fromClass(
   { decorations: v => v.decorations },
 );
 
+// 표 라이브(v6): 커서·선택이 닿지 않은 맨 위 단계 표는 줄 전체를 표 그림으로 바꾼다. 닿으면 원문.
+// 여러 줄을 덮는 블록 꾸밈은 플러그인이 아니라 StateField로만 줄 수 있다(CodeMirror 규칙). HTML은 renderMarkdown만 만든다
+class TableWidget extends WidgetType {
+  constructor(src) {
+    super();
+    this.src = src;
+  }
+  eq(other) {
+    return other.src === this.src;
+  }
+  toDOM() {
+    const box = document.createElement('div');
+    box.className = 'cm-lp-table';
+    box.innerHTML = renderMarkdown(this.src);
+    return box;
+  }
+  ignoreEvent() {
+    return false; // 누르면 CodeMirror가 커서를 표 첫머리에 두고, 그러면 원문이 된다
+  }
+}
+
+function tables(state) {
+  const out = [];
+  for (let n = syntaxTree(state).topNode.firstChild; n; n = n.nextSibling) {
+    if (n.name !== 'Table') continue;
+    const from = state.doc.lineAt(n.from).from;
+    const to = state.doc.lineAt(n.to).to;
+    if (state.selection.ranges.some(r => r.from <= to && r.to >= from)) continue;
+    out.push(Decoration.replace({ widget: new TableWidget(state.doc.sliceString(from, to)), block: true }).range(from, to));
+  }
+  return Decoration.set(out);
+}
+
+const tableField = StateField.define({
+  create: tables,
+  update: (deco, tr) => (tr.docChanged || tr.selection || syntaxTree(tr.startState) !== syntaxTree(tr.state) ? tables(tr.state) : deco),
+  provide: f => EditorView.decorations.from(f),
+});
+
 // 커서 블록(v6): 커서가 있는 맨 위 단계 문단·목록·인용·표 뒤에 옅은 상자. 포커스가 있을 때만
 function blockLines(view) {
   if (!view.hasFocus) return Decoration.none;
@@ -305,6 +345,7 @@ const block = ViewPlugin.fromClass(
 export const livePreview = [
   plugin,
   block,
+  tableField,
   // 숨긴 기호·바꾼 표시는 커서가 한 덩어리로 건너뛴다(줄 꾸밈은 길이가 0이라 해당 없음)
   EditorView.atomicRanges.of(view => (view.plugin(plugin) ? view.plugin(plugin).decorations : Decoration.none)),
   EditorView.domEventHandlers({

@@ -1406,6 +1406,31 @@ for (const [label, exe] of BROWSERS) {
       assert.equal(await focused(), true);
     });
 
+    test('V07 표 라이브: 커서가 없는 표는 표 그림(머리 a·b, 칸 2), 커서가 들어가면 원문', async () => {
+      await setDoc('문단▮⏎⏎| a | b |⏎| --- | --- |⏎| 1 | 2 |');
+      const t = () => b.eval(`(() => { const x = document.querySelector('.cm-lp-table');
+        return x ? [...x.querySelectorAll('th')].map(c => c.textContent).join(',') + ' ' + x.querySelectorAll('td').length : null; })()`);
+      assert.equal(await t(), 'a,b 2');
+      await b.eval(`lite.view.dispatch({ selection: { anchor: lite.view.state.doc.length } }); 0`);
+      assert.equal(await t(), null);
+      assert.ok((await b.eval(`lite.view.contentDOM.textContent`)).includes('| 1 | 2 |'));
+    });
+
+    test('V08 표 그림을 누르면 원문이 되고 커서가 표 안에 있다 · 라이브를 끄면 원문', async () => {
+      await setDoc('문단▮⏎⏎| a | b |⏎| --- | --- |⏎| 1 | 2 |');
+      const at = await b.eval(`(() => { const r = document.querySelector('.cm-lp-table td').getBoundingClientRect();
+        return [r.left + 4, r.top + r.height / 2]; })()`);
+      await b.clickAt(...at);
+      const r = await b.eval(`({ table: !!document.querySelector('.cm-lp-table'), head: lite.view.state.selection.main.head })`);
+      assert.equal(r.table, false);
+      assert.ok(r.head >= 4, `커서 ${r.head}`);
+      await b.eval(`lite.view.dispatch({ selection: { anchor: 0 } }); 0`);
+      assert.equal(await b.eval(`!!document.querySelector('.cm-lp-table')`), true);
+      await b.click('#live');
+      assert.equal(await b.eval(`!!document.querySelector('.cm-lp-table')`), false);
+      await b.click('#live');
+    });
+
     // 페이지를 새로 여니까 맨 마지막에 둔다
     test('X09 showDirectoryPicker가 없는 브라우저에서는 [폴더] 버튼을 숨긴다', async () => {
       await b.send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.showDirectoryPicker = undefined;' });

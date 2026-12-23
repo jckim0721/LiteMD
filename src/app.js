@@ -131,6 +131,10 @@ const theme = EditorView.theme({
   },
   // 코드 상자: 줄마다 배경, 첫 줄·끝 줄 모서리를 둥글게. 울타리 줄은 작은 글씨로 상자의 위·아래 띠가 된다
   '.cm-lp-code': { backgroundColor: 'var(--code)', paddingLeft: '12px', paddingRight: '12px', fontFamily: MONO },
+  // 표 라이브(v6): 읽기 화면과 같은 표
+  '.cm-lp-table': { overflowX: 'auto', padding: '4px 0', cursor: 'text' },
+  '.cm-lp-table table': { borderCollapse: 'collapse' },
+  '.cm-lp-table th, .cm-lp-table td': { border: '1px solid var(--line)', padding: '4px 10px' },
   // 커서 블록(v6): 옅은 상자, 첫 줄·끝 줄만 둥글게
   '.cm-blk': { backgroundColor: 'var(--blk)' },
   '.cm-blk-top': { borderTopLeftRadius: '6px', borderTopRightRadius: '6px' },
