@@ -8,6 +8,7 @@ import { Decoration, ViewPlugin, WidgetType, EditorView } from '@codemirror/view
 import { safeUrl } from './render.js';
 import { codeLang, codeSegments } from './code.js';
 import { copyInto } from './codeblock.js';
+import { blockAt } from './logic.js';
 
 function rawLines(state) {
   const lines = new Set();
@@ -269,8 +270,41 @@ const plugin = ViewPlugin.fromClass(
   { decorations: v => v.decorations },
 );
 
+// 커서 블록(v6): 커서가 있는 맨 위 단계 문단·목록·인용·표 뒤에 옅은 상자. 포커스가 있을 때만
+function blockLines(view) {
+  if (!view.hasFocus) return Decoration.none;
+  const { state } = view;
+  const tops = [];
+  for (let n = syntaxTree(state).topNode.firstChild; n; n = n.nextSibling) tops.push({ name: n.name, from: n.from, to: n.to });
+  const b = blockAt(tops, state.selection.main.head);
+  if (!b) return Decoration.none;
+  const first = state.doc.lineAt(b.from).number;
+  const last = state.doc.lineAt(b.to).number;
+  const out = [];
+  for (let n = first; n <= last; n++) {
+    const cls = 'cm-blk' + (n === first ? ' cm-blk-top' : '') + (n === last ? ' cm-blk-bottom' : '');
+    out.push(Decoration.line({ class: cls }).range(state.doc.line(n).from));
+  }
+  return Decoration.set(out);
+}
+
+const block = ViewPlugin.fromClass(
+  class {
+    constructor(view) {
+      this.decorations = blockLines(view);
+    }
+    update(u) {
+      if (u.docChanged || u.selectionSet || u.focusChanged || syntaxTree(u.startState) !== syntaxTree(u.state)) {
+        this.decorations = blockLines(u.view);
+      }
+    }
+  },
+  { decorations: v => v.decorations },
+);
+
 export const livePreview = [
   plugin,
+  block,
   // 숨긴 기호·바꾼 표시는 커서가 한 덩어리로 건너뛴다(줄 꾸밈은 길이가 0이라 해당 없음)
   EditorView.atomicRanges.of(view => (view.plugin(plugin) ? view.plugin(plugin).decorations : Decoration.none)),
   EditorView.domEventHandlers({

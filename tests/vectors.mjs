@@ -339,6 +339,38 @@ export const urlVectors = [
   ['data:text/html,x', '#'],
 ];
 
+// v6 — 표 넣기·커서 블록. 볼트 `LiteMD_v6_작업계획서` §6 표와 같아야 한다
+const T22 = '| ▮열 1▮ | 열 2 |⏎| --- | --- |⏎|  |  |';
+export const tableTextVectors = [
+  { id: 'TM01', cols: 2, rows: 2, expect: '| 열 1 | 열 2 |⏎| --- | --- |⏎|  |  |', note: '2열 2행' },
+  { id: 'TM02', cols: 1, rows: 2, expect: '| 열 1 |⏎| --- |⏎|  |', note: '1열' },
+  { id: 'TM03', cols: 3, rows: 4, expect: '| 열 1 | 열 2 | 열 3 |⏎| --- | --- | --- |⏎|  |  |  |⏎|  |  |  |⏎|  |  |  |', note: '머리 1 + 본문 3' },
+  { id: 'TM04', cols: 0, rows: 1, expect: '| 열 1 |⏎| --- |⏎|  |', note: '작으면 (1, 2)로' },
+  { id: 'TM05', cols: 9, rows: 9, lines: 9, width: 8, note: '크면 (8, 8)로' },
+];
+export const tableInsertVectors = [
+  { id: 'TI01', doc: '▮', expect: T22, note: '빈 문서' },
+  { id: 'TI02', doc: '문단▮', expect: '문단⏎⏎' + T22, note: '문단 끝: 빈 줄 하나 두고' },
+  { id: 'TI03', doc: '문단▮⏎다음', expect: '문단⏎⏎' + T22 + '⏎⏎다음', note: '뒤 줄이 있으면 빈 줄 하나 더' },
+  { id: 'TI04', doc: '위⏎▮⏎다음', expect: '위⏎⏎' + T22 + '⏎⏎다음', note: '빈 줄 자리: 위아래 문단과 떼기' },
+  { id: 'TI05', doc: '```⏎a▮⏎```', inCode: true, expect: null, note: '코드 블록 안은 안 넣음' },
+  { id: 'TI06', doc: '- 항목▮', expect: '- 항목⏎⏎' + T22, note: '목록 줄: 들여쓰기 없이 아래에' },
+  { id: 'TI07', doc: '⏎▮', expect: '⏎' + T22, note: '위가 빈 줄이면 그 자리에 바로' },
+];
+// 블록: P=Paragraph 0~5, L=BulletList 7~20, H=ATXHeading2 22~27, C=FencedCode 29~40
+export const blockDoc = [
+  { name: 'Paragraph', from: 0, to: 5 }, { name: 'BulletList', from: 7, to: 20 },
+  { name: 'ATXHeading2', from: 22, to: 27 }, { name: 'FencedCode', from: 29, to: 40 },
+];
+export const blockVectors = [
+  { id: 'BK01', pos: 3, expect: '0~5', note: '문단 안' },
+  { id: 'BK02', pos: 5, expect: '0~5', note: '문단 끝' },
+  { id: 'BK03', pos: 10, expect: '7~20', note: '목록 전체' },
+  { id: 'BK04', pos: 6, expect: null, note: '블록 사이' },
+  { id: 'BK05', pos: 24, expect: null, note: '헤딩은 안 그림' },
+  { id: 'BK06', pos: 30, expect: null, note: '코드 블록은 안 그림' },
+];
+
 // '- 기저귀▮' → { text, s, e }
 export function parse(display) {
   const raw = display.replaceAll('⏎', '\n').replaceAll('⇥', '\t');

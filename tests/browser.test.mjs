@@ -422,13 +422,13 @@ for (const [label, exe] of BROWSERS) {
         const p = document.getElementById('preview');
         return { shown: !p.hidden, editorHidden: document.getElementById('editor').hidden, h1: p.querySelector('h1').textContent,
           cells: p.querySelectorAll('td').length, boxDisabled: p.querySelector('li.task input').disabled,
-          label: document.getElementById('read').textContent };
+          label: document.getElementById('read').getAttribute('aria-pressed') };
       })()`);
-      assert.deepEqual(r, { shown: true, editorHidden: true, h1: '제목', cells: 2, boxDisabled: true, label: '편집' });
+      assert.deepEqual(r, { shown: true, editorHidden: true, h1: '제목', cells: 2, boxDisabled: true, label: 'true' });
       await toggleReading();
       const back = await b.eval(`({ hidden: document.getElementById('preview').hidden,
-        focused: document.activeElement === lite.view.contentDOM, label: document.getElementById('read').textContent })`);
-      assert.deepEqual(back, { hidden: true, focused: true, label: '읽기' });
+        focused: document.activeElement === lite.view.contentDOM, label: document.getElementById('read').getAttribute('aria-pressed') })`);
+      assert.deepEqual(back, { hidden: true, focused: true, label: 'false' });
     });
 
     test('P06 읽기 화면은 HTML을 실행하지 않고 위험한 주소를 막는다', async () => {
@@ -573,7 +573,7 @@ for (const [label, exe] of BROWSERS) {
         await b.click('#wide');
         const off = await look();
         t.diagnostic(JSON.stringify({ before, on, off }));
-        assert.deepEqual(before, { editor: 800, page: 736, pressed: 'false' });
+        assert.deepEqual(before, { editor: 800, page: 800, pressed: 'false' });
         assert.ok(on.editor >= 1300 && on.page >= 1300 && on.pressed === 'true', JSON.stringify(on));
         assert.deepEqual(off, before);
       } finally {
@@ -1267,8 +1267,8 @@ for (const [label, exe] of BROWSERS) {
       await b.click('#new');
       const r = await b.eval(`({ reading: lite.reading, preview: document.getElementById('preview').hidden,
         editor: document.getElementById('editor').hidden, v: lite.snapshot().v,
-        focused: document.activeElement === lite.view.contentDOM, label: document.getElementById('read').textContent })`);
-      assert.deepEqual(r, { reading: false, preview: true, editor: false, v: '', focused: true, label: '읽기' });
+        focused: document.activeElement === lite.view.contentDOM, label: document.getElementById('read').getAttribute('aria-pressed') })`);
+      assert.deepEqual(r, { reading: false, preview: true, editor: false, v: '', focused: true, label: 'false' });
     });
 
     test('N07 [새 파일] 뒤 Ctrl+Z: 이전 글이 돌아오지 않는다', async () => {
@@ -1331,6 +1331,79 @@ for (const [label, exe] of BROWSERS) {
       const r = await b.eval(`({ wide: document.body.classList.contains('wide'),
         pressed: document.getElementById('wide').getAttribute('aria-pressed') })`);
       assert.deepEqual(r, { wide: true, pressed: 'true' });
+    });
+
+    // ── v6: 표 넣기·커서 블록·읽기/편집 아이콘 ──
+    const pick = () => b.eval(`(() => { const p = document.getElementById('tablepick');
+      return p && !p.hidden ? p.firstChild.textContent : null; })()`);
+
+    test('V01 [표] → 격자(3 × 3에서 시작) → →·Enter: 4열 3행 표, "열 1" 선택, 포커스는 편집창', async () => {
+      await setDoc('▮');
+      await b.click('#table');
+      assert.equal(await pick(), '3 × 3');
+      await b.press('ArrowRight');
+      assert.equal(await pick(), '4 × 3');
+      await b.press('Enter');
+      assert.equal(await pick(), null);
+      assert.equal(await screen(), '| ▮열 1▮ | 열 2 | 열 3 | 열 4 |⏎| --- | --- | --- | --- |⏎|  |  |  |  |⏎|  |  |  |  |');
+      assert.equal(await focused(), true);
+    });
+
+    test('V02 Alt+Insert → 격자, Esc: 닫히고 글은 그대로', async () => {
+      await setDoc('문단▮');
+      await b.press('Insert', { alt: true });
+      assert.equal(await pick(), '3 × 3');
+      await b.press('Escape');
+      assert.deepEqual([await pick(), await screen(), await focused()], [null, '문단▮', true]);
+    });
+
+    test('V03 격자 칸 클릭(2열 2행): 문단 아래 빈 줄 두고 넣고, Ctrl+Z 한 번이면 표 전체가 빠진다', async () => {
+      await setDoc('문단▮⏎다음');
+      await b.click('#table');
+      const at = await b.eval(`(() => { const r = document.querySelector('#tablepick [data-c="2"][data-r="2"]').getBoundingClientRect();
+        return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+      await b.clickAt(...at);
+      assert.equal(await screen(), '문단⏎⏎| ▮열 1▮ | 열 2 |⏎| --- | --- |⏎|  |  |⏎⏎다음');
+      await b.press('z', { ctrl: true });
+      assert.equal(await value(), '문단\n다음');
+    });
+
+    test('V04 코드 블록 안에서 표 넣기: 글이 안 바뀐다', async () => {
+      await setDoc('```⏎a▮⏎```');
+      await b.press('Insert', { alt: true });
+      await b.press('Enter');
+      assert.equal(await value(), '```\na\n```');
+    });
+
+    test('V05 커서 블록: 목록 전체에 옅은 상자(첫·끝 줄 둥글게), 헤딩으로 가면 없다', async () => {
+      await setDoc('문단 하나⏎⏎- 가⏎- 나▮⏎⏎## 제목');
+      const blk = () => b.eval(`[...document.querySelectorAll('.cm-line.cm-blk')].map(l =>
+        l.textContent + (l.classList.contains('cm-blk-top') ? '^' : '') + (l.classList.contains('cm-blk-bottom') ? '_' : '')).join('|')`);
+      assert.equal(await blk(), '• 가^|• 나_');
+      // 대비: 흐린 글머리 색 ↔ 블록 배경(D 묶음에서 페이지를 새로 열어 __ratio가 없을 수 있어 여기서 잰다)
+      const ratio = await b.eval(`(() => {
+        const rgb = s => s.match(/[\\d.]+/g).map(Number);
+        const lum = c => c.slice(0, 3).map(v => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+          .reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+        const fg = lum(rgb(getComputedStyle(document.querySelector('.cm-blk .cm-lp-bullet')).color));
+        const bg = lum(rgb(getComputedStyle(document.querySelector('.cm-line.cm-blk')).backgroundColor));
+        return Math.round(((Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05)) * 10) / 10; })()`);
+      assert.ok(ratio >= 4.5, `흐린 글머리 대비 ${ratio}`);
+      await b.eval(`lite.view.dispatch({ selection: { anchor: lite.view.state.doc.length } }); 0`);
+      assert.equal(await blk(), '');
+    });
+
+    test('V06 읽기·편집 아이콘: 처음엔 ✎이 눌림, 🔒 → 읽기 화면(🔒 눌림), ✎ → 편집 화면', async () => {
+      await setDoc('# 제목▮');
+      const state = () => b.eval(`({ read: document.getElementById('read').getAttribute('aria-pressed'),
+        edit: document.getElementById('edit').getAttribute('aria-pressed'), reading: lite.reading,
+        visible: document.getElementById('mode').getBoundingClientRect().width > 0 })`);
+      assert.deepEqual(await state(), { read: 'false', edit: 'true', reading: false, visible: true });
+      await b.click('#read');
+      assert.deepEqual(await state(), { read: 'true', edit: 'false', reading: true, visible: true });
+      await b.click('#edit');
+      assert.deepEqual(await state(), { read: 'false', edit: 'true', reading: false, visible: true });
+      assert.equal(await focused(), true);
     });
 
     // 페이지를 새로 여니까 맨 마지막에 둔다

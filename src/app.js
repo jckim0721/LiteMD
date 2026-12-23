@@ -18,6 +18,7 @@ import { livePreview, previewSpans } from './livepreview.js';
 import { renderMarkdown } from './render.js';
 import { wrapIndent } from './wrapindent.js';
 import { codeEnter, codeHighlight, copyInto } from './codeblock.js';
+import { openTablePicker } from './table.js';
 
 const nameEl = document.getElementById('name');
 const picker = document.getElementById('file');
@@ -67,17 +68,20 @@ const tabCmd = fn => view => {
   return true; // 바꿀 게 없어도 Tab은 삼킨다(포커스가 편집창 밖으로 나가지 않게)
 };
 
+// 코드는 고정폭(v6: 본문은 읽기 화면과 같은 비례 글꼴)
+const MONO = '"Cascadia Mono", Consolas, "D2Coding", ui-monospace, "Malgun Gothic", monospace';
+
 const highlight = HighlightStyle.define([
-  // 헤딩은 단계마다 1.15배 이상 차이 난다(v4): 라이브에서 #가 숨으면 크기만이 단계를 알려 준다
-  { tag: t.heading1, fontSize: '1.75em', fontWeight: '700', lineHeight: '1.35' },
-  { tag: t.heading2, fontSize: '1.45em', fontWeight: '700', lineHeight: '1.35' },
-  { tag: t.heading3, fontSize: '1.2em', fontWeight: '700', lineHeight: '1.35' },
-  { tag: t.heading4, fontSize: '1.05em', fontWeight: '700' },
+  // 헤딩은 단계마다 1.1배 이상 차이 난다(v4): 라이브에서 #가 숨으면 크기만이 단계를 알려 준다. v6: 읽기 화면과 같은 비율
+  { tag: t.heading1, fontSize: '2em', fontWeight: '700', lineHeight: '1.35' },
+  { tag: t.heading2, fontSize: '1.5em', fontWeight: '700', lineHeight: '1.35' },
+  { tag: t.heading3, fontSize: '1.25em', fontWeight: '700', lineHeight: '1.35' },
+  { tag: t.heading4, fontSize: '1.1em', fontWeight: '700' },
   { tag: [t.heading5, t.heading6], fontWeight: '700' },
   { tag: t.strong, fontWeight: '700' },
   { tag: t.emphasis, fontStyle: 'italic' },
   { tag: t.strikethrough, textDecoration: 'line-through' },
-  { tag: t.monospace, backgroundColor: 'var(--code)' },
+  { tag: t.monospace, backgroundColor: 'var(--code)', fontFamily: MONO },
   { tag: t.link, color: 'var(--accent)' },
   { tag: t.url, color: 'var(--muted)' },
   { tag: [t.processingInstruction, t.contentSeparator], color: 'var(--muted)' }, // # ** ` > - 같은 기호
@@ -88,8 +92,8 @@ const theme = EditorView.theme({
   '&': { height: '100%', color: 'var(--fg)', backgroundColor: 'transparent' },
   '&.cm-focused': { outline: 'none' },
   '.cm-scroller': {
-    fontFamily: '"Cascadia Mono", Consolas, "D2Coding", ui-monospace, "Malgun Gothic", monospace',
-    fontSize: '16px', lineHeight: '1.7',
+    fontFamily: 'system-ui, "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif',
+    fontSize: '16px', lineHeight: '1.75',
   },
   '.cm-content': { padding: '24px 16px 40vh 4px', caretColor: 'var(--fg)' },
   '.cm-cursor': { borderLeftColor: 'var(--fg)' },
@@ -126,7 +130,11 @@ const theme = EditorView.theme({
     backgroundRepeat: 'no-repeat',
   },
   // 코드 상자: 줄마다 배경, 첫 줄·끝 줄 모서리를 둥글게. 울타리 줄은 작은 글씨로 상자의 위·아래 띠가 된다
-  '.cm-lp-code': { backgroundColor: 'var(--code)', paddingLeft: '12px', paddingRight: '12px' },
+  '.cm-lp-code': { backgroundColor: 'var(--code)', paddingLeft: '12px', paddingRight: '12px', fontFamily: MONO },
+  // 커서 블록(v6): 옅은 상자, 첫 줄·끝 줄만 둥글게
+  '.cm-blk': { backgroundColor: 'var(--blk)' },
+  '.cm-blk-top': { borderTopLeftRadius: '6px', borderTopRightRadius: '6px' },
+  '.cm-blk-bottom': { borderBottomLeftRadius: '6px', borderBottomRightRadius: '6px' },
   '.cm-lp-code-top': { borderTopLeftRadius: '6px', borderTopRightRadius: '6px' },
   '.cm-lp-code-bottom': { borderBottomLeftRadius: '6px', borderBottomRightRadius: '6px' },
   '.cm-lp-fence-line': { fontSize: '0.8em', color: 'var(--muted)' },
@@ -190,6 +198,7 @@ const extensions = [
     { key: 'Tab', run: tabCmd(indentLines), shift: tabCmd(outdentLines) },
     { key: 'Mod-Shift-[', run: foldHere },
     { key: 'Mod-Shift-]', run: unfoldCode },
+    { key: 'Alt-Insert', run: v => openTablePicker(v) },
     ...searchKeymap,
     ...historyKeymap,
     ...foldKeymap,
@@ -242,6 +251,7 @@ function load(handle, name, raw, path = '') {
 const preview = document.getElementById('preview');
 const liveButton = document.getElementById('live');
 const readButton = document.getElementById('read');
+const editButton = document.getElementById('edit');
 let reading = false;
 
 function setLive(on) {
@@ -280,8 +290,8 @@ function setReading(on) {
   if (on) renderPreview();
   preview.hidden = !on;
   document.getElementById('editor').hidden = on;
-  readButton.textContent = on ? '편집' : '읽기';
   readButton.setAttribute('aria-pressed', String(on));
+  editButton.setAttribute('aria-pressed', String(!on));
   if (on) preview.focus();
   else view.focus();
 }
@@ -515,7 +525,12 @@ for (const button of document.querySelectorAll('[data-level]')) {
   });
 }
 liveButton.addEventListener('click', () => setLive(!liveOn));
-readButton.addEventListener('click', () => setReading(!reading));
+readButton.addEventListener('click', () => setReading(true));
+editButton.addEventListener('click', () => setReading(false));
+document.getElementById('table').addEventListener('click', e => {
+  if (reading) setReading(false);
+  openTablePicker(view, e.currentTarget);
+});
 wideButton.addEventListener('click', () => setWide(!document.body.classList.contains('wide')));
 document.getElementById('folder').addEventListener('click', openFolder);
 document.getElementById('close-folder').addEventListener('click', closeFolder);

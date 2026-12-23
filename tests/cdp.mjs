@@ -20,6 +20,8 @@ const KEYS = {
   '{': { key: '{', code: 'BracketLeft', vk: 219 }, // 실제 키보드에서 Shift+[ 는 key가 '{'로 온다
   '}': { key: '}', code: 'BracketRight', vk: 221 },
   Escape: { key: 'Escape', code: 'Escape', vk: 27 },
+  Insert: { key: 'Insert', code: 'Insert', vk: 45 },
+  ArrowRight: { key: 'ArrowRight', code: 'ArrowRight', vk: 39 },
   ArrowDown: { key: 'ArrowDown', code: 'ArrowDown', vk: 40 },
   Home: { key: 'Home', code: 'Home', vk: 36 },
   End: { key: 'End', code: 'End', vk: 35 },

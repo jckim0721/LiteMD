@@ -208,3 +208,41 @@ export function levelFoldTargets(headings, n) {
   }
   return out;
 }
+
+// ── v6 표 넣기 ──
+
+// cols열·rows행(머리 줄 포함) 마크다운 표. 범위 밖 값은 1~8열, 2~8행으로 자른다
+export function tableMarkdown(cols, rows) {
+  const c = Math.min(8, Math.max(1, cols | 0));
+  const r = Math.min(8, Math.max(2, rows | 0));
+  const row = cell => `| ${Array.from({ length: c }, cell).join(' | ')} |`;
+  return [row((_, i) => `열 ${i + 1}`), row(() => '---'), ...Array.from({ length: r - 1 }, () => row(() => ''))].join('\n');
+}
+
+// 커서 줄에 표를 넣는 Edit. 빈 줄이면 그 자리, 아니면 줄 끝 뒤에. 위아래 글과는 빈 줄로 뗀다
+// (표가 문단에 붙으면 문단으로 읽힌다). 선택은 첫 머리 칸 글자. 코드 블록 안이면 null
+export function tableInsert(text, pos, cols, rows, inCode) {
+  if (inCode) return null;
+  const from = text.lastIndexOf('\n', pos - 1) + 1;
+  const end = text.indexOf('\n', pos);
+  const to = end < 0 ? text.length : end;
+  const blank = s => s.trim() === '';
+  const empty = blank(text.slice(from, to));
+  const prev = from > 0 ? text.slice(text.lastIndexOf('\n', from - 2) + 1, from - 1) : null;
+  const next = end < 0 ? null : text.slice(end + 1, (text.indexOf('\n', end + 1) + 1 || text.length + 1) - 1);
+  const head = empty ? (prev !== null && !blank(prev) ? '\n' : '') : '\n\n';
+  const insert = head + tableMarkdown(cols, rows) + (next !== null && !blank(next) ? '\n' : '');
+  const at = empty ? from : to;
+  const sel = at + head.length + 2;
+  return { from: at, to, insert, selStart: sel, selEnd: sel + 3 };
+}
+
+// ── v6 커서 블록 ──
+
+const BLOCKS = new Set(['Paragraph', 'BulletList', 'OrderedList', 'Blockquote', 'Table']);
+
+// 맨 위 단계 블록 목록에서 pos를 품은 블록(끝 포함). 헤딩·코드 블록 등은 null
+export function blockAt(blocks, pos) {
+  const b = blocks.find(x => x.from <= pos && pos <= x.to);
+  return b && BLOCKS.has(b.name) ? { from: b.from, to: b.to } : null;
+}

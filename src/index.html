@@ -8,11 +8,11 @@
 <!--LICENSES-->
 <style>
 :root { color-scheme: light dark; --bg: #fbfbfa; --fg: #1f2328; --muted: #59636e; --line: #e4e4e1; --accent: #0969da;
-  --code: #eff1f3; --match: #fff3b0; --select: #cfe3ff;
+  --code: #eff1f3; --match: #fff3b0; --select: #cfe3ff; --blk: #f1f1ee;
   --tk-k: #cf222e; --tk-s: #0a3069; --tk-c: #59636e; --tk-n: #0550ae; }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #16181c; --fg: #e6edf3; --muted: #8b949e; --line: #2b2f36; --accent: #4493f8;
-    --code: #22262c; --match: #5a4a12; --select: #264f78;
+    --code: #22262c; --match: #5a4a12; --select: #264f78; --blk: #1d2025;
     --tk-k: #ff7b72; --tk-s: #a5d6ff; --tk-c: #8b949e; --tk-n: #79c0ff; }
 }
 /* 코드 색칠(편집·읽기 화면 공용): 키워드·문자열·주석·숫자. 코드 배경에 대비 4.5:1 이상 */
@@ -34,7 +34,21 @@ button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent);
 .levels { display: flex; gap: 2px; margin-right: 6px; }
 .levels button { padding: 2px 7px; color: var(--muted); }
 .levels button:hover { color: var(--fg); }
-main { flex: 1; display: flex; min-height: 0; }
+main { flex: 1; display: flex; min-height: 0; position: relative; }
+/* 읽기·편집 전환(v6): 본문 오른쪽 위에 떠 있는 아이콘 둘 */
+#mode { position: absolute; top: 8px; right: 16px; z-index: 5; display: flex; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+#mode button { border: 0; padding: 4px 8px; line-height: 0; color: var(--muted); }
+#mode button + button { border-left: 1px solid var(--line); border-radius: 0 6px 6px 0; }
+#mode button:first-child { border-radius: 6px 0 0 6px; }
+#mode button[aria-pressed="true"] { color: var(--accent); background: var(--code); }
+#mode svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+/* 표 격자(v6) */
+#tablepick { position: fixed; z-index: 10; padding: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; outline: 0;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.15); font-size: 13px; color: var(--muted); }
+#tablepick[hidden] { display: none; }
+#tablepick .grid { display: grid; grid-template-columns: repeat(8, 20px); gap: 3px; margin-top: 6px; touch-action: none; }
+#tablepick .grid span { height: 20px; border: 1px solid var(--line); border-radius: 3px; cursor: pointer; }
+#tablepick .grid span.on { background: var(--select); border-color: var(--accent); }
 aside { flex: none; width: 240px; display: flex; flex-direction: column; border-right: 1px solid var(--line); }
 aside[hidden] { display: none; }
 .side-head { display: flex; align-items: center; gap: 4px; padding: 6px 8px 6px 12px; font-weight: 600; }
@@ -57,7 +71,7 @@ body.wide #editor .cm-editor, body.wide #preview .page { max-width: none; }
 #preview { flex: 1; min-width: 0; overflow: auto; outline: 0; padding: 24px 16px 40vh;
   font: 16px/1.75 system-ui, "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; }
 #preview[hidden] { display: none; }
-#preview .page { max-width: 46rem; margin: 0 auto; } /* 글 전체를 한 기둥으로: 표·인용도 본문과 같은 왼쪽 선 */
+#preview .page { max-width: 50rem; margin: 0 auto; } /* 글 전체를 한 기둥으로: 표·인용도 본문과 같은 왼쪽 선 */
 #preview h1, #preview h2, #preview h3, #preview h4 { line-height: 1.3; margin-top: 1.4em; }
 /* 헤딩은 단계마다 1.15배 이상 차이 난다(v4). h5·h6은 브라우저 기본이면 본문보다 작아서 본문 크기로 */
 #preview h1 { font-size: 2em; } #preview h2 { font-size: 1.5em; } #preview h3 { font-size: 1.25em; }
@@ -87,8 +101,8 @@ body.wide #editor .cm-editor, body.wide #preview .page { max-width: none; }
 <header>
   <span id="name">제목 없음</span>
   <button id="live" type="button" aria-pressed="true" title="라이브 프리뷰 켜기·끄기">라이브</button>
-  <button id="read" type="button" aria-pressed="false" title="읽기 프리뷰 (Ctrl+E)">읽기</button>
   <button id="wide" type="button" aria-pressed="false" title="넓게 — 창 너비를 다 쓴다(노션의 전체 너비)">넓게</button>
+  <button id="table" type="button" title="표 넣기 (Alt+Insert)">표</button>
   <span class="levels" role="group" aria-label="헤딩 접기">
     <button type="button" data-level="1" title="H1까지만 보기">H1</button>
     <button type="button" data-level="2" title="H2까지만 보기">H2</button>
@@ -110,6 +124,10 @@ body.wide #editor .cm-editor, body.wide #preview .page { max-width: none; }
     </div>
     <nav id="tree" aria-label="파일 목록"></nav>
   </aside>
+  <div id="mode" role="group" aria-label="읽기·편집">
+    <button id="read" type="button" aria-pressed="false" title="읽기 (Ctrl+E)"><svg viewBox="0 0 16 16"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg></button>
+    <button id="edit" type="button" aria-pressed="true" title="편집 (Ctrl+E)"><svg viewBox="0 0 16 16"><path d="M10.5 2.5l3 3L6 13H3v-3z"/></svg></button>
+  </div>
   <div id="editor"></div>
   <article id="preview" tabindex="-1" aria-label="읽기 프리뷰" hidden></article>
 </main>

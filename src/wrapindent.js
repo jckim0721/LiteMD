@@ -85,7 +85,8 @@ const hang = ViewPlugin.fromClass(
   { decorations: p => p.decorations },
 );
 
-// 탭 칸: 칸 수만큼 폭을 고정한 빈칸(CodeMirror 기본 테마의 .cm-tab — inline-block, 넘치면 숨김). 폭은 맞춤이 없을 때 CSS 탭과 같다
+// 탭 칸: 탭 하나를 품은 빈칸(CodeMirror 기본 테마의 .cm-tab — inline-block). 폭은 맞춤이 없을 때 CSS 탭과 같다.
+// v6: 본문이 비례 글꼴이라 폭을 `ch`(숫자 0 폭)로 박지 않고 tab-size(공백 칸 수)로 준다 — 그 줄 글꼴의 공백 폭을 그대로 따른다
 class TabCell extends WidgetType {
   constructor(cols) {
     super();
@@ -97,8 +98,8 @@ class TabCell extends WidgetType {
   toDOM() {
     const span = document.createElement('span');
     span.className = 'cm-tab';
+    span.style.tabSize = this.cols; // 칸 안의 탭은 칸 왼쪽 끝부터 세서 늘 공백 cols개 폭이다
     span.textContent = '\t';
-    span.style.width = `${this.cols}ch`;
     return span;
   }
   ignoreEvent() {

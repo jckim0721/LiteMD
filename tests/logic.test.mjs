@@ -13,7 +13,7 @@ import { codeTokens } from '../src/code.js';
 import { codeEnter } from '../src/codeblock.js';
 import {
   vectors, helpers, headingVectors, levelDoc, levelVectors, liveVectors, hangVectors, renderVectors, urlVectors, parse, show,
-  highlightVectors, boxVectors, depthVectors, tabVectors,
+  highlightVectors, boxVectors, depthVectors, tabVectors, tableTextVectors, tableInsertVectors, blockDoc, blockVectors,
 } from './vectors.mjs';
 
 // Enter는 앱과 같은 순서: 코드 블록 → 목록·인용 → (둘 다 null이면) 그냥 줄바꿈
@@ -204,3 +204,31 @@ test('C03 index.html이 src/보다 새것(빌드를 잊고 커밋하지 않게)'
     assert.ok(statSync(new URL(f, srcDir)).mtimeMs <= built, `src/${f}이 index.html보다 새것 — npm run build`);
   }
 });
+
+// ── v6 표 넣기·커서 블록 ──
+
+for (const v of tableTextVectors) {
+  test(`${v.id} 표 글 — ${v.note}`, () => {
+    const out = logic.tableMarkdown(v.cols, v.rows);
+    if (v.expect) return assert.equal(out.replaceAll('\n', '⏎'), v.expect);
+    const lines = out.split('\n');
+    assert.equal(lines.length, v.lines);
+    assert.equal(lines[0].split('|').length - 2, v.width);
+  });
+}
+
+for (const v of tableInsertVectors) {
+  test(`${v.id} 표 넣기 — ${v.note}`, () => {
+    const { text, s } = parse(v.doc);
+    const ed = logic.tableInsert(text, s, 2, 2, !!v.inCode);
+    if (v.expect === null) return assert.equal(ed, null);
+    assert.equal(show(apply(text, ed), ed.selStart, ed.selEnd), v.expect);
+  });
+}
+
+for (const v of blockVectors) {
+  test(`${v.id} 커서 블록 — ${v.note}`, () => {
+    const b = logic.blockAt(blockDoc, v.pos);
+    assert.equal(b && `${b.from}~${b.to}`, v.expect);
+  });
+}
